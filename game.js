@@ -1069,14 +1069,14 @@ function register() {
     (idx >= 0 ? `<p>${idx + 1}位にランクイン！</p>` : '<p>ランク外…</p>') + rankTable(top, idx);
 }
 
-async function share() {
+async function share(btn) {
   const text = `ゆずりあい（${g.mode === 'daily' ? `デイリー${todayLabel()}` : 'エンドレス'}）\n` +
     `スコア ${score()} ／ ${Math.floor(g.dist)}m\nぶつかった人：${damageText()}\n#ゆずりあい`;
   try {
     if (navigator.share) { await navigator.share({ text }); return; }
     await navigator.clipboard.writeText(text);
-    alert('結果をコピーしました');
-  } catch (e) { /* キャンセルなど */ }
+    if (btn) btn.textContent = '結果をコピーしました';
+  } catch (e) { if (btn) btn.textContent = 'シェアできませんでした'; }
 }
 
 function startGame(mode) {
@@ -1100,7 +1100,7 @@ overlay.addEventListener('click', (e) => {
     case 'zukan': showZukan(); break;
     case 'title': showTitle(); break;
     case 'register': register(); break;
-    case 'share': share(); break;
+    case 'share': share(btn); break;
     case 'mute': muted = !muted; save('muted', muted); showTitle(); break;
   }
 });
