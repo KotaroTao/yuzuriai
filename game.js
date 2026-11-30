@@ -97,7 +97,8 @@ function ensureAudio() {
   if (!actx) {
     try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { actx = null; }
   }
-  if (actx && actx.state === 'suspended') actx.resume();
+  if (actx && actx.state === 'suspended' && !document.hidden) actx.resume();
+  bgmSync();
 }
 function tone(freq, dur, type = 'sine', vol = 0.15, delay = 0, slideTo = 0) {
   if (!actx || muted) return;
@@ -142,6 +143,129 @@ function sfx(name) {
     case 'angry': tone(220, 0.12, 'square', 0.05); break;
   }
 }
+
+// ============================================================
+// BGM（オリジナル曲をその場で合成。C-Am-F-G / C-Am-Dm-G の8小節ループ）
+// タイトル：ゆっくり・ドラムなし ／ プレイ中：急ぐとテンポアップ、終電間際はさらに速く
+// ============================================================
+let bgmOn = load('bgm', true);
+const BGM_BPM = 128;
+const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+// 8分音符ごとのメロディ（MIDIノート番号、0は休み）
+const MELODY = [
+  76, 79, 84, 79, 81, 79, 76, 0,
+  72, 76, 81, 76, 79, 76, 72, 0,
+  69, 72, 77, 81, 79, 77, 76, 74,
+  74, 0, 71, 0, 67, 0, 0, 0,
+  76, 79, 84, 79, 81, 79, 76, 0,
+  72, 76, 81, 83, 84, 83, 81, 0,
+  74, 77, 81, 77, 79, 77, 74, 72,
+  71, 0, 74, 0, 79, 0, 0, 0,
+];
+const BASS_ROOTS = [48, 45, 41, 43, 48, 45, 38, 43]; // 各小節のベース音
+const bgm = { mode: 'off', timer: null, step: 0, next: 0, tempo: 1, targetTempo: 1, bus: null, noise: null };
+
+function bgmNote(freq, t, dur, type, vol) {
+  const o = actx.createOscillator();
+  const gn = actx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  gn.gain.setValueAtTime(0.0001, t);
+  gn.gain.linearRampToValueAtTime(vol, t + 0.005);
+  gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(gn).connect(bgm.bus);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+
+function bgmNoise(t, dur, vol, highpass) {
+  if (!bgm.noise) {
+    const len = Math.floor(actx.sampleRate * 0.3);
+    bgm.noise = actx.createBuffer(1, len, actx.sampleRate);
+    const d = bgm.noise.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const src = actx.createBufferSource();
+  const f = actx.createBiquadFilter();
+  const gn = actx.createGain();
+  src.buffer = bgm.noise;
+  f.type = 'highpass';
+  f.frequency.value = highpass;
+  gn.gain.setValueAtTime(vol, t);
+  gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f).connect(gn).connect(bgm.bus);
+  src.start(t);
+  src.stop(t + dur + 0.02);
+}
+
+function bgmKick(t) {
+  const o = actx.createOscillator();
+  const gn = actx.createGain();
+  o.frequency.setValueAtTime(150, t);
+  o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+  gn.gain.setValueAtTime(0.45, t);
+  gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+  o.connect(gn).connect(bgm.bus);
+  o.start(t);
+  o.stop(t + 0.18);
+}
+
+function bgmStep(i, t, sd) {
+  const bar = Math.floor(i / 8) % 8;
+  const s = i % 8;
+  const m = MELODY[i % MELODY.length];
+  if (m) bgmNote(mtof(m), t, sd * 0.9, 'square', 0.05);
+  bgmNote(mtof(BASS_ROOTS[bar] + (s % 2 ? 12 : 0)), t, sd * 0.8, 'triangle', 0.16);
+  if (bgm.mode !== 'play') return;
+  if (s === 0 || s === 4) bgmKick(t);
+  if (s === 2 || s === 6) bgmNoise(t, 0.12, 0.16, 1500);   // スネア
+  bgmNoise(t + sd / 2, 0.03, 0.05, 7000);                    // 裏拍のハイハット
+  if (bgm.tempo > 1.1) bgmNoise(t, 0.03, 0.04, 7000);       // 急いでいるときは刻みを細かく
+}
+
+function bgmTick() {
+  if (!actx || bgm.mode === 'off') return;
+  bgm.tempo += (bgm.targetTempo - bgm.tempo) * 0.15;
+  const now = actx.currentTime;
+  if (bgm.next < now) bgm.next = now + 0.05; // タブが裏に回るなどして遅れたら追いつかせる
+  while (bgm.next < now + 0.15) {
+    const sd = 60 / (BGM_BPM * bgm.tempo) / 2; // 8分音符の長さ
+    bgmStep(bgm.step, bgm.next, sd);
+    bgm.next += sd;
+    bgm.step++;
+  }
+}
+
+// 画面の状態と設定に合わせて BGM を切り替える
+function bgmSync() {
+  const want = !actx || muted || !bgmOn ? 'off' : state === 'play' ? 'play' : state === 'title' ? 'title' : 'off';
+  if (want === bgm.mode) return;
+  if (bgm.bus) {
+    const old = bgm.bus;
+    old.gain.setTargetAtTime(0, actx.currentTime, 0.05);
+    setTimeout(() => old.disconnect(), 600);
+    bgm.bus = null;
+  }
+  clearInterval(bgm.timer);
+  bgm.timer = null;
+  bgm.mode = want;
+  if (want === 'off') return;
+  bgm.bus = actx.createGain();
+  bgm.bus.gain.value = want === 'title' ? 0.45 : 0.6;
+  bgm.bus.connect(actx.destination);
+  bgm.step = 0;
+  bgm.next = actx.currentTime + 0.1;
+  bgm.tempo = bgm.targetTempo = want === 'title' ? 0.85 : 1;
+  bgm.timer = setInterval(bgmTick, 25);
+  bgmTick();
+}
+
+// アプリを裏に回したら音を止める
+document.addEventListener('visibilitychange', () => {
+  if (!actx) return;
+  if (document.hidden) actx.suspend();
+  else actx.resume();
+});
 
 // ============================================================
 // 画面とキャンバス
@@ -312,6 +436,7 @@ function update(rdt) {
   recomputeHolds(); // 長押しの判定は時間で変わるので毎フレーム更新
   p.stopped = input.stop;
   p.hurry = input.hurry && !p.stopped;
+  bgm.targetTempo = g.timeLeft < 10 ? 1.22 : p.hurry ? 1.14 : p.stopped ? 0.94 : 1;
   let target = p.stopped ? 0 : p.hurry ? HURRY : WALK;
   if (p.stagger > 0) { p.stagger -= dt; target = 0; }
   p.speed += (target - p.speed) * Math.min(1, dt * 10);
@@ -489,6 +614,7 @@ function gameOver(reason) {
   state = 'over';
   g.reason = reason;
   g.overTimer = 1.0;
+  bgmSync();
   sfx('over');
 }
 
@@ -1024,7 +1150,11 @@ function showTitle() {
       PC：← → で寄る ／ ↓・Space で止まる ／ ↑・Shift で急ぐ<br>
       3回ぶつかるか、終電に間に合わないとゲームオーバー
     </div>
-    <button class="btn small alt" data-act="mute">${muted ? '🔇 音：OFF' : '🔊 音：ON'}</button>`;
+    <div>
+      <button class="btn small alt" data-act="mute">${muted ? '🔇 音：OFF' : '🔊 音：ON'}</button>
+      <button class="btn small alt" data-act="bgm">${bgmOn ? '🎵 BGM：ON' : '🎵 BGM：OFF'}</button>
+    </div>`;
+  bgmSync();
 }
 
 function showRanking(mode = 'endless') {
@@ -1109,6 +1239,7 @@ function startGame(mode) {
   ensureAudio();
   newGame(mode);
   state = 'play';
+  bgmSync();
   overlay.classList.add('hidden');
   overlay.innerHTML = '';
 }
@@ -1128,6 +1259,7 @@ overlay.addEventListener('click', (e) => {
     case 'register': register(); break;
     case 'share': share(btn); break;
     case 'mute': muted = !muted; save('muted', muted); showTitle(); break;
+    case 'bgm': bgmOn = !bgmOn; save('bgm', bgmOn); showTitle(); break;
   }
 });
 overlay.addEventListener('keydown', (e) => {
@@ -1147,7 +1279,7 @@ function frame(now) {
 }
 
 // テスト・デバッグ用
-window.__yuzuriai = { get g() { return g; }, get state() { return state; }, startGame, moveTo, TYPES, input, step: (dt) => update(dt), ttc };
+window.__yuzuriai = { get g() { return g; }, get state() { return state; }, startGame, moveTo, TYPES, input, step: (dt) => update(dt), ttc, bgm };
 
 showTitle();
 requestAnimationFrame(frame);
