@@ -50,6 +50,13 @@ canvas {
   text-shadow: 0 0.08em 0 #b5541c;
 }
 
+#overlay h1 .ex {
+  margin-left: 0.08em;
+  font-size: 0.8em;
+  color: #ff6b5b;
+  text-shadow: 0 0.08em 0 #8a2a1c;
+}
+
 #overlay h2 { margin: 0 0 0.2em; font-size: 1.6em; color: #ffd34d; }
 
 #overlay p { margin: 0.2em 0; }

@@ -1138,7 +1138,7 @@ function showTitle() {
   state = 'title';
   overlay.classList.remove('hidden');
   overlay.innerHTML = `
-    <h1>ゆずりあい</h1>
+    <h1>ゆずりあい<span class="ex">EX</span></h1>
     <p class="sub">歩道で上手に道を譲り合え！</p>
     <button class="btn" data-act="endless">エンドレス</button>
     <button class="btn" data-act="daily">デイリーチャレンジ<small>${todayLabel()} の全員共通コース</small></button>
@@ -1226,8 +1226,8 @@ function register() {
 }
 
 async function share(btn) {
-  const text = `ゆずりあい（${g.mode === 'daily' ? `デイリー${todayLabel()}` : 'エンドレス'}）\n` +
-    `スコア ${score()} ／ ${Math.floor(g.dist)}m\nぶつかった人：${damageText()}\n#ゆずりあい`;
+  const text = `ゆずりあいEX（${g.mode === 'daily' ? `デイリー${todayLabel()}` : 'エンドレス'}）\n` +
+    `スコア ${score()} ／ ${Math.floor(g.dist)}m\nぶつかった人：${damageText()}\n#ゆずりあいEX`;
   try {
     if (navigator.share) { await navigator.share({ text }); return; }
     await navigator.clipboard.writeText(text);
