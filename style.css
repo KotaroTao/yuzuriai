@@ -238,3 +238,7 @@ table.zstat td:nth-child(even) { text-align: left; font-weight: bold; }
 /* ---------- クリア ---------- */
 .cstars { font-size: 2.2em; color: #ffd34d; letter-spacing: 0.1em; }
 .damage .icons { font-size: 1.3em; letter-spacing: 0.1em; }
+
+/* ドット絵の画像（ぼかさずに拡大） */
+img.pix { image-rendering: pixelated; image-rendering: crisp-edges; height: 1.2em; width: auto; vertical-align: middle; }
+.zbig img.pix { height: 1.5em; }

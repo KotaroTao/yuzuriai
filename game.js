@@ -905,6 +905,63 @@ window.addEventListener('blur', () => {
 // ============================================================
 // 描画
 // ============================================================
+// ドット絵（pixel.js）。いまは第1面 北海道だけドット絵で描く
+const PIXEL = window.YZ_PIXEL;
+const SPR = PIXEL.buildSprites();
+const HK = PIXEL.buildHokkaido(hashStr, mulberry32);
+const TAU = Math.PI * 2;
+function pixelMode() { return !!(g && state !== 'title' && THEMES[g.run.theme] && THEMES[g.run.theme].pixel); }
+
+function drawSprite(spr, step, x, y, lift = 0) {
+  const A = PIXEL.PIXEL_SCALE;
+  const idx = Math.floor((((step % TAU) + TAU) % TAU) / (TAU / 4)) % 4;
+  const f = spr.frames[idx];
+  const w = f.width * A, h = f.height * A;
+  ctx.fillStyle = 'rgba(30,40,60,.22)';
+  ctx.beginPath(); ctx.ellipse(x, y, spr.shadow * A * (lift > 2 ? 0.7 : 1), 2 * A, 0, 0, TAU); ctx.fill();
+  const yy = Math.round(y - h - lift + (spr.bob[idx] || 0) * A);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(f, Math.round(x - w / 2), yy, w, h);
+  ctx.imageSmoothingEnabled = true;
+  return yy + 14;
+}
+
+function drawDeco(img, x, yBottom) {
+  const A = PIXEL.PIXEL_SCALE;
+  ctx.drawImage(img, x, Math.round(yBottom - img.height * A), img.width * A, img.height * A);
+}
+
+function drawHokkaidoBg(dist, time) {
+  const A = PIXEL.PIXEL_SCALE, seg = 150;
+  const scroll = dist * PX;
+  const sy = (s) => PLAYER_Y - (s - scroll);
+  const top = scroll + PLAYER_Y;
+  const bottom = scroll - (PLAY_H - PLAYER_Y);
+  const k0 = Math.floor(bottom / seg) - 1, k1 = Math.ceil((top + seg) / seg);
+  ctx.imageSmoothingEnabled = false;
+  for (let k = k0; k <= k1; k++) {
+    const h = hashStr('hb' + k);
+    const bv = h % 9 === 0 ? 2 : [0, 1, 3][h % 3];
+    const sv = (h >>> 4) % 3;
+    ctx.drawImage(HK.segment(sv, bv), 0, Math.floor(sy((k + 1) * seg)), W, seg);
+  }
+  for (let k = k0; k <= k1; k++) {
+    const y0 = Math.floor(sy(k * seg));
+    if (k % 2 === 0) drawDeco(HK.deco.yabane, 19 * A, y0 - 60);
+    else drawDeco(HK.deco.lamp, 26 * A, y0 - 30);
+    if (hashStr('hd' + k) % 4 === 0) drawDeco(HK.deco.snowman, 91 * A, y0 - 9);
+  }
+  ctx.imageSmoothingEnabled = true;
+  // 雪（ドットの粒）
+  ctx.fillStyle = 'rgba(255,255,255,.9)';
+  for (let i = 0; i < 60; i++) {
+    const x = (i * 97 + Math.sin(time * 0.7 + i) * 14 + 400) % W;
+    const y = (i * 53 + time * (26 + (i % 3) * 16)) % PLAY_H;
+    const s = i % 4 === 0 ? 6 : 3;
+    ctx.fillRect(Math.floor(x / 3) * 3, Math.floor(y / 3) * 3, s, s);
+  }
+}
+
 function rr(x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -953,6 +1010,7 @@ function drawTree(kind, x, y) {
 }
 
 function drawBackground(dist, themeKey, time) {
+  if (THEMES[themeKey] && THEMES[themeKey].pixel) { drawHokkaidoBg(dist, time); drawMarks(); return; }
   const th = THEMES[themeKey] || THEMES.town;
   const scroll = dist * PX;
   const sy = (s) => PLAYER_Y - (s - scroll);
@@ -1020,6 +1078,11 @@ function drawBackground(dist, themeKey, time) {
     }
   }
 
+  drawMarks();
+}
+
+// チェックポイントの線とゴール
+function drawMarks() {
   if (!g || state === 'title') return;
   // チェックポイントの線
   for (const m of [g.nextCheck - CHECK_EVERY, g.nextCheck]) {
@@ -1213,7 +1276,14 @@ function drawWorld() {
       items.push({ y: sy, draw: () => {
         const x = laneX(b.x);
         const step = (g.t - n.t0) * n.vn * 4 + n.phase + i;
-        const hy = drawLook(b.look, x, sy, step, n.dir === -1, { angry: n.angry });
+        const spr = pixelMode() && SPR[n.id];
+        let hy;
+        if (spr) {
+          const rem = Math.abs(b.tx - b.x);
+          hy = drawSprite(spr, step, x, sy, spr.hop && rem > 0.01 ? Math.sin(rem * Math.PI) * 14 : 0);
+        } else {
+          hy = drawLook(b.look, x, sy, step, n.dir === -1, { angry: n.angry });
+        }
         if (i !== 0) return;
         // 予兆アイコン
         if (c.ai === 'charge' && n.angry && !n.anyHit) drawEmoji('💢', x + 16, hy - 10, 20 * (1 + 0.15 * Math.sin(g.t * 20)));
@@ -1243,7 +1313,8 @@ function drawWorld() {
   const p = g.p;
   items.push({ y: PLAYER_Y, draw: () => {
     const x = laneX(p.x);
-    const hy = drawPerson(x, PLAYER_Y, { body: '#e0533f', hair: '#2b1d14', legs: '#33425c' }, p.step, true);
+    const hy = pixelMode() ? drawSprite(SPR.player, p.step, x, PLAYER_Y)
+      : drawPerson(x, PLAYER_Y, { body: '#e0533f', hair: '#2b1d14', legs: '#33425c' }, p.step, true);
     if (p.stopped) drawEmoji('✋', x + 20, hy - 6, 16);
     else if (p.hurry) drawEmoji('💨', x - 24, PLAYER_Y - 10, 16);
     if (p.stagger > 0) drawEmoji('💫', x, hy - 16, 18);
@@ -1559,6 +1630,12 @@ function zukanIds() {
     return c.pref >= 0 && PREFS[c.pref].region === zukanTab;
   });
 }
+const thumbCache = {};
+function iconHtml(id) {
+  if (!SPR[id] || id === 'player') return CHARS[id].icon;
+  if (!thumbCache[id]) thumbCache[id] = PIXEL.thumb(SPR[id]);
+  return `<img class="pix" src="${thumbCache[id]}" alt="">`;
+}
 function originOf(c) { return c.pref < 0 ? '全国' : PREFS[c.pref].name; }
 
 function showZukan() {
@@ -1574,7 +1651,7 @@ function showZukan() {
       const no = ORDER.indexOf(id) + 1;
       if (!everMet(id)) return `<button class="zc unknown" data-act="zdetail" data-id="${id}"><span class="zi">❔</span><span class="zno">No.${no}</span></button>`;
       const m = mastery(id);
-      return `<button class="zc ${m === 3 ? 'gold' : ''}" data-act="zdetail" data-id="${id}"><span class="zi">${c.icon}</span><span class="zno">${starStr(m)}</span></button>`;
+      return `<button class="zc ${m === 3 ? 'gold' : ''}" data-act="zdetail" data-id="${id}"><span class="zi">${iconHtml(id)}</span><span class="zno">${starStr(m)}</span></button>`;
     }).join('')}</div>
     <button class="btn alt" data-act="title">戻る</button>`);
 }
@@ -1606,7 +1683,7 @@ function showZukanDetail(id) {
   const nextGoal = m === 1 ? `次の★まで：すれ違い ${s.pass}/20` : m === 2 ? `次の★まで：ギリギリ回避 ${s.near}/5` : '熟練度MAX！';
   showOverlay(`
     <div class="zdetail ${m === 3 ? 'gold' : ''}">
-      <div class="zbig">${c.icon}</div>
+      <div class="zbig">${iconHtml(id)}</div>
       <div class="zname">No.${no} ${esc(c.name)}</div>
       <div class="zorigin">出身：${esc(originOf(c))}</div>
       <div class="zstars">${starStr(m)}<small>${esc(nextGoal)}</small></div>
