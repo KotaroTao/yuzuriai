@@ -309,6 +309,7 @@ function update(rdt) {
   const p = g.p;
 
   // --- プレイヤー ---
+  recomputeHolds(); // 長押しの判定は時間で変わるので毎フレーム更新
   p.stopped = input.stop;
   p.hurry = input.hurry && !p.stopped;
   let target = p.stopped ? 0 : p.hurry ? HURRY : WALK;
@@ -497,12 +498,30 @@ function score() { return g ? Math.floor(g.dist * 10) + g.bonus : 0; }
 // 入力
 // ============================================================
 const input = { stop: false, hurry: false, keyStop: false, keyHurry: false, flashL: 0, flashR: 0 };
-const pointers = new Map(); // pointerId -> 'stop' | 'hurry' | null
+// pointerId -> { kind: 'screen' | 'stop' | 'hurry' | null, down: 押した時刻(ms) }
+// 'screen'（ゲーム画面）は、すぐ離せばタップ＝反対側へ、押し続ければ長押し＝急ぐ
+const pointers = new Map();
+const LONG_PRESS_MS = 250;
+
+function isLongPress(pt, now = performance.now()) {
+  return pt.kind === 'screen' && now - pt.down >= LONG_PRESS_MS;
+}
 
 function recomputeHolds() {
   let s = input.keyStop, h = input.keyHurry;
-  for (const k of pointers.values()) { if (k === 'stop') s = true; if (k === 'hurry') h = true; }
+  const now = performance.now();
+  for (const pt of pointers.values()) {
+    if (pt.kind === 'stop') s = true;
+    if (pt.kind === 'hurry' || isLongPress(pt, now)) h = true;
+  }
   input.stop = s; input.hurry = h;
+}
+
+function toggleLane() {
+  if (state !== 'play' || !g) return;
+  const l = 1 - g.p.lane;
+  moveTo(l);
+  if (l === 0) input.flashL = 0.15; else input.flashR = 0.15;
 }
 
 function toLogical(e) {
@@ -522,15 +541,21 @@ canvas.addEventListener('pointerdown', (e) => {
     else if (col === 1) kind = 'stop';
     else if (col === 2) kind = 'hurry';
     else { moveTo(1); input.flashR = 0.15; }
-  } else if (x < W / 2) { moveTo(0); input.flashL = 0.15; }
-  else { moveTo(1); input.flashR = 0.15; }
-  pointers.set(e.pointerId, kind);
+  } else {
+    kind = 'screen'; // タップか長押しかは、離したとき／押し続けた時間で判定
+  }
+  pointers.set(e.pointerId, { kind, down: performance.now() });
   recomputeHolds();
 });
-const release = (e) => { pointers.delete(e.pointerId); recomputeHolds(); };
-canvas.addEventListener('pointerup', release);
-canvas.addEventListener('pointercancel', release);
-canvas.addEventListener('pointerleave', release);
+canvas.addEventListener('pointerup', (e) => {
+  const pt = pointers.get(e.pointerId);
+  pointers.delete(e.pointerId);
+  if (pt && pt.kind === 'screen' && !isLongPress(pt)) toggleLane();
+  recomputeHolds();
+});
+const cancel = (e) => { pointers.delete(e.pointerId); recomputeHolds(); };
+canvas.addEventListener('pointercancel', cancel);
+canvas.addEventListener('pointerleave', cancel);
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('keydown', (e) => {
@@ -994,8 +1019,9 @@ function showTitle() {
     <button class="btn alt" data-act="rank">ランキング</button>
     <button class="btn alt" data-act="zukan">キャラ図鑑（${seenEver.size}/${ORDER.length}）</button>
     <div class="howto">
-      ◀ ▶ ／ 画面の左右をタップ：左右に寄る<br>
-      ✋ ↓ / Space（長押し）：立ち止まる　💨 ↑ / Shift（長押し）：急ぐ<br>
+      画面をタップ：反対側へ寄る　画面を長押し：急ぐ<br>
+      ✋ボタン（長押し）：立ち止まる<br>
+      PC：← → で寄る ／ ↓・Space で止まる ／ ↑・Shift で急ぐ<br>
       3回ぶつかるか、終電に間に合わないとゲームオーバー
     </div>
     <button class="btn small alt" data-act="mute">${muted ? '🔇 音：OFF' : '🔊 音：ON'}</button>`;
