@@ -125,12 +125,28 @@
   - 自動プレイで全国行脚の8ステージ×3回（約3,000人とのすれ違い）を検証し、衝突ゼロ
 - 出現パターンは「何人目か」で決めているので、デイリーチャレンジではプレイヤーの動き方に関係なく同じ通行人が来る
 
+## 開発体制（Codex と Claude Code）
+
+- 画像（キャラ・背景）は **Codex** が作り、ゲームの仕組みは **Claude Code と Codex** が作る
+- 共通ルールは [`AGENTS.md`](AGENTS.md)（Codex が読む）と [`CLAUDE.md`](CLAUDE.md)（Claude Code が読む。中身は AGENTS.md を読み込む）
+- 画像の仕様・依頼文の見本・加工手順は [`docs/ART_GUIDE.md`](docs/ART_GUIDE.md)、作る画像の一覧は [`docs/ART_TODO.md`](docs/ART_TODO.md)
+- 画像は `assets/manifest.js` に登録するとゲームに表示される。登録されていないキャラ・背景は、コードで描いた絵のまま
+- 変更したら次の確認を実行する（Python の Pillow、Node.js の Playwright が必要）
+
+```bash
+python3 tools/check_assets.py     # 画像の登録ミスがないか
+node tools/smoke_test.js          # 自動プレイでぶつからずにクリアできるか（画面は tmp/ に保存）
+```
+
 ## ファイル構成
 
 - `index.html` … ページ
 - `style.css` … メニュー画面の見た目
 - `data.js` … キャラ117種と47都道府県のデータ（キャラを増やすときはここに追加）
 - `pixel.js` … ドット絵（いまは第1面 北海道のキャラ5体と背景）。画像ファイルは使わず、1文字＝1ドットで書いている
+- `assets/manifest.js` … 画像の一覧（`assets/raw/` 元画像、`assets/chars/` キャラ、`assets/bg/` 背景）
+- `tools/` … 画像加工 `art.py`、検査 `check_assets.py`、自動プレイ `smoke_test.js`
+- `AGENTS.md` / `CLAUDE.md` / `docs/` … AIエージェント向けのルールと画像の仕様
 - `game.js` … ゲーム本体（描画・キャラの動き・ステージ・図鑑・ランキング・効果音・BGM）
 
 ## 今後のアイデア

@@ -926,6 +926,122 @@ function drawSprite(spr, step, x, y, lift = 0) {
   return yy + 14;
 }
 
+// ------------------------------------------------------------
+// 画像アセット（assets/manifest.js に登録された画像）
+// 優先順位：画像アセット ＞ ドット絵（北海道） ＞ コードで描いた絵
+// ------------------------------------------------------------
+const ASSETS = window.YZ_ASSETS || { chars: {}, stages: {} };
+const ART = { chars: {}, stages: {} };
+function loadImg(src) {
+  const img = new Image();
+  const o = { img, ok: false };
+  img.onload = () => { o.ok = img.naturalWidth > 0; };
+  img.onerror = () => { console.warn('画像を読み込めません:', src); };
+  img.src = src;
+  return o;
+}
+for (const [key, a] of Object.entries(ASSETS.chars || {})) {
+  ART.chars[key] = { ...a, front: loadImg(a.src), back: a.back ? loadImg(a.back) : null };
+}
+for (const [key, s] of Object.entries(ASSETS.stages || {})) {
+  ART.stages[key] = {
+    ...s,
+    road: s.road ? loadImg(s.road) : null,
+    walk: s.walk ? loadImg(s.walk) : null,
+    buildings: (s.buildings || []).map(loadImg),
+    props: (s.props || []).map((p) => ({ ...p, im: loadImg(p.src) })),
+  };
+}
+const ready = (o) => !!(o && o.ok);
+
+// 体 i のキャラ画像（2人目以降は "id:1" のように登録。なければ同じ見た目の体だけ1人目の画像を使う）
+function charArt(n, i, b) {
+  const a = ART.chars[i === 0 ? n.id : `${n.id}:${i}`] || (i > 0 && b.look === n.c.look ? ART.chars[n.id] : null);
+  return a && ready(a.front) ? a : null;
+}
+
+function drawCharArt(a, step, x, y, back = false, lift = 0) {
+  const o = back && ready(a.back) ? a.back : a.front;
+  const img = o.img;
+  const frames = Math.max(1, a.frames || 1);
+  const fw = img.naturalWidth / frames, fh = img.naturalHeight;
+  const h = a.h || 72;
+  const w = fw * h / fh;
+  const ph = (((step % TAU) + TAU) % TAU) / TAU;
+  const idx = frames >= 4 ? Math.floor(ph * 4) % frames : frames >= 2 ? (ph < 0.5 ? 0 : 1) : 0;
+  const bob = frames === 1 ? Math.abs(Math.sin(step)) * 3 : 0;
+  ctx.fillStyle = 'rgba(30,40,60,.22)';
+  ctx.beginPath(); ctx.ellipse(x, y, Math.max(10, w * 0.32) * (lift > 2 ? 0.7 : 1), 6, 0, 0, TAU); ctx.fill();
+  ctx.save();
+  ctx.imageSmoothingEnabled = !a.pixelated;
+  ctx.translate(x, y - lift - bob);
+  if (frames === 1 && !a.noTilt) ctx.rotate(Math.sin(step) * 0.035); // 1枚絵は少し傾けて歩いているように見せる
+  ctx.drawImage(img, idx * fw, 0, fw, fh, -w / 2, -h, w, h);
+  ctx.restore();
+  return y - lift - bob - h * (a.head != null ? a.head : 0.8);
+}
+
+// 縦につなげて並べる（背景のタイル）
+function tileV(o, x, w, scroll) {
+  const img = o.img;
+  const h = img.naturalHeight * (w / img.naturalWidth);
+  const top = scroll + PLAYER_Y, bottom = scroll - (PLAY_H - PLAYER_Y);
+  for (let k = Math.floor(bottom / h) - 1; k * h < top + h; k++) {
+    const y0 = Math.floor(PLAYER_Y - ((k + 1) * h - scroll));
+    ctx.drawImage(img, x, y0, w, Math.ceil(h) + 1);
+  }
+}
+
+function drawArtBg(art, dist, themeKey, time) {
+  const th = THEMES[themeKey] || THEMES.town;
+  const scroll = dist * PX;
+  const sy = (s) => PLAYER_Y - (s - scroll);
+  const top = scroll + PLAYER_Y, bottom = scroll - (PLAY_H - PLAYER_Y);
+  ctx.save();
+  ctx.imageSmoothingEnabled = !art.pixelated;
+  // 車道・縁石・歩道
+  if (ready(art.road)) tileV(art.road, 0, 80, scroll); else { ctx.fillStyle = '#3b3f46'; ctx.fillRect(0, 0, 80, PLAY_H); }
+  ctx.fillStyle = art.curb || '#b9b4a8';
+  ctx.fillRect(80, 0, 10, PLAY_H);
+  if (ready(art.walk)) { tileV(art.walk, 90, 90, scroll); tileV(art.walk, 180, 90, scroll); }
+  else { ctx.fillStyle = th.walk; ctx.fillRect(90, 0, 180, PLAY_H); }
+  // 点字ブロック（列の境目は常にコードで描く）
+  if (art.tactile !== false) {
+    ctx.fillStyle = '#e8c23a';
+    ctx.fillRect(174, 0, 12, PLAY_H);
+    ctx.fillStyle = '#c9a41f';
+    for (let k = Math.floor(bottom / 12) - 1; k * 12 < top + 12; k++) ctx.fillRect(176, sy(k * 12) - 3, 8, 2);
+  }
+  // 建物（150px ごとに1軒）
+  const blds = art.buildings.filter(ready);
+  const seg = 150;
+  for (let k = Math.floor(bottom / seg) - 1; k * seg < top + seg; k++) {
+    const y0 = Math.floor(sy((k + 1) * seg));
+    if (blds.length) ctx.drawImage(blds[hashStr('ab' + k) % blds.length].img, 270, y0, 90, seg);
+    else { ctx.fillStyle = segColor(k, th.walls); ctx.fillRect(270, y0, 90, seg); }
+  }
+  // 小物（every 区画ごと、offset 区画ずらして置く）
+  for (const p of art.props) {
+    if (!ready(p.im)) continue;
+    const every = p.every || 2, off = p.offset || 0;
+    const h = p.h || 40;
+    const w = p.im.img.naturalWidth * h / p.im.img.naturalHeight;
+    for (let k = Math.floor(bottom / seg) - 1; k * seg < top + seg; k++) {
+      if (((k - off) % every + every) % every !== 0) continue;
+      ctx.drawImage(p.im.img, (p.x || 84) - w / 2, Math.floor(sy(k * seg + (p.y || 75))) - h, w, h);
+    }
+  }
+  ctx.restore();
+  if (th.snow) {
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    for (let i = 0; i < 40; i++) {
+      const x = (i * 97 + Math.sin(time * 0.8 + i) * 18 + 400) % W;
+      const y = (i * 53 + time * (30 + (i % 3) * 14)) % PLAY_H;
+      ctx.beginPath(); ctx.arc(x, y, 1.5 + (i % 3) * 0.6, 0, TAU); ctx.fill();
+    }
+  }
+}
+
 function drawDeco(img, x, yBottom) {
   const A = PIXEL.PIXEL_SCALE;
   ctx.drawImage(img, x, Math.round(yBottom - img.height * A), img.width * A, img.height * A);
@@ -1010,6 +1126,8 @@ function drawTree(kind, x, y) {
 }
 
 function drawBackground(dist, themeKey, time) {
+  const art = ART.stages[themeKey];
+  if (art && (ready(art.road) || ready(art.walk) || art.buildings.some(ready))) { drawArtBg(art, dist, themeKey, time); drawMarks(); return; }
   if (THEMES[themeKey] && THEMES[themeKey].pixel) { drawHokkaidoBg(dist, time); drawMarks(); return; }
   const th = THEMES[themeKey] || THEMES.town;
   const scroll = dist * PX;
@@ -1276,10 +1394,13 @@ function drawWorld() {
       items.push({ y: sy, draw: () => {
         const x = laneX(b.x);
         const step = (g.t - n.t0) * n.vn * 4 + n.phase + i;
-        const spr = pixelMode() && SPR[n.id];
+        const ca = charArt(n, i, b);
+        const spr = !ca && pixelMode() && SPR[n.id];
+        const rem = Math.abs(b.tx - b.x);
         let hy;
-        if (spr) {
-          const rem = Math.abs(b.tx - b.x);
+        if (ca) {
+          hy = drawCharArt(ca, step, x, sy, n.dir === -1, n.c.ai === 'hop' && rem > 0.01 ? Math.sin(rem * Math.PI) * 14 : 0);
+        } else if (spr) {
           hy = drawSprite(spr, step, x, sy, spr.hop && rem > 0.01 ? Math.sin(rem * Math.PI) * 14 : 0);
         } else {
           hy = drawLook(b.look, x, sy, step, n.dir === -1, { angry: n.angry });
@@ -1313,7 +1434,9 @@ function drawWorld() {
   const p = g.p;
   items.push({ y: PLAYER_Y, draw: () => {
     const x = laneX(p.x);
-    const hy = pixelMode() ? drawSprite(SPR.player, p.step, x, PLAYER_Y)
+    const pa = ART.chars.player && ready(ART.chars.player.front) ? ART.chars.player : null;
+    const hy = pa ? drawCharArt(pa, p.step, x, PLAYER_Y)
+      : pixelMode() ? drawSprite(SPR.player, p.step, x, PLAYER_Y)
       : drawPerson(x, PLAYER_Y, { body: '#e0533f', hair: '#2b1d14', legs: '#33425c' }, p.step, true);
     if (p.stopped) drawEmoji('✋', x + 20, hy - 6, 16);
     else if (p.hurry) drawEmoji('💨', x - 24, PLAYER_Y - 10, 16);
@@ -1632,6 +1755,13 @@ function zukanIds() {
 }
 const thumbCache = {};
 function iconHtml(id) {
+  const a = ASSETS.chars && ASSETS.chars[id];
+  if (a && ART.chars[id] && ready(ART.chars[id].front)) {
+    // 横に並んだコマの1コマ目だけを見せる
+    const f = Math.max(1, a.frames || 1);
+    const im = ART.chars[id].front.img;
+    return `<span class="artthumb" style="background-image:url('${esc(a.src)}');background-size:${f * 100}% 100%;aspect-ratio:${im.naturalWidth / f}/${im.naturalHeight};${a.pixelated ? 'image-rendering:pixelated;' : ''}"></span>`;
+  }
   if (!SPR[id] || id === 'player') return CHARS[id].icon;
   if (!thumbCache[id]) thumbCache[id] = PIXEL.thumb(SPR[id]);
   return `<img class="pix" src="${thumbCache[id]}" alt="">`;
@@ -1835,7 +1965,7 @@ function frame(now) {
 // テスト・デバッグ用
 window.__yuzuriai = {
   get g() { return g; }, get state() { return state; }, startGame, moveTo, input, bgm, ttc, stats, stages,
-  step: (dt) => update(dt), CHARS, PREFS, trySpawn, dbg,
+  step: (dt) => update(dt), CHARS, PREFS, trySpawn, dbg, ART,
 };
 
 showTitle();

@@ -242,3 +242,7 @@ table.zstat td:nth-child(even) { text-align: left; font-weight: bold; }
 /* ドット絵の画像（ぼかさずに拡大） */
 img.pix { image-rendering: pixelated; image-rendering: crisp-edges; height: 1.2em; width: auto; vertical-align: middle; }
 .zbig img.pix { height: 1.5em; }
+
+/* 画像アセットの図鑑サムネイル（横に並んだコマの1コマ目） */
+.artthumb { display: inline-block; height: 1.2em; background-repeat: no-repeat; background-position: 0 0; vertical-align: middle; }
+.zbig .artthumb { height: 1.5em; }
