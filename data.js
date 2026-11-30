@@ -75,7 +75,7 @@ const COMMON = [
 // ---------------- 47都道府県（北から順にステージになる） ----------------
 // theme: 背景の雰囲気 / cap: ゴールの駅
 const PREFS = [
-  { name: '北海道', cap: '札幌', region: 0, theme: 'snow', chars: [
+  { name: '北海道', cap: '札幌', region: 0, theme: 'hokkaido', chars: [
     { id: 'hk_snow', name: '雪かき中のおじさん', icon: '❄️', ai: 'straight', speed: 1.0, hit: 0.78,
       look: P('#3b5b8a', '#333', { hat: 'beanie', hatColor: '#d03030', w: 30 }), desc: 'スコップで雪をかきながら進んでくる。横幅に注意。' },
     { id: 'hk_fox', name: 'キタキツネ', icon: '🦊', ai: 'hop', speed: 2.0, hit: 0.45, p: { period: 1.2 },
@@ -370,6 +370,7 @@ const PREFS = [
 const THEMES = {
   town:    { walls: ['#c8b8a6', '#a9b8c4', '#d4c3a0', '#b7a3b5', '#9fb3a2', '#c9a89a'], awn: ['#d9534f', '#3a7bd5', '#2e9e6a', '#e0a030', '#8e5bb5'], tree: 'shrub', walk: '#ddd5c5' },
   city:    { walls: ['#9aa4b0', '#b8c0c8', '#7f8a96', '#c4b8a8', '#a0a8b8', '#8a96a8'], awn: ['#3a7bd5', '#d9534f', '#333a44', '#e0a030'], tree: 'shrub', walk: '#d4d2cc' },
+  hokkaido: { walls: ['#b8c4d0', '#c8b8a6', '#a8b8c8'], awn: ['#3a6ab0', '#b03a3a'], tree: 'pine', walk: '#e2e2de', snow: true, pixel: true },
   snow:    { walls: ['#b8c4d0', '#c8b8a6', '#a8b8c8', '#d0c8b8', '#9fb3c2'], awn: ['#3a6ab0', '#b03a3a', '#2e7e6a'], tree: 'pine', walk: '#e2e2de', snow: true },
   kyoto:   { walls: ['#6b4a32', '#7a5638', '#5c3f2a', '#8a6a48', '#a08060'], awn: ['#2a2a3a', '#7a1e1e', '#1e3a5a'], tree: 'sakura', walk: '#d8cdb8' },
   south:   { walls: ['#f0e0c0', '#f4d0a0', '#e8f0e0', '#f8e8d0', '#d8ecf0'], awn: ['#e05a3a', '#2aa0c0', '#f0b020'], tree: 'palm', walk: '#e6dccb' },
