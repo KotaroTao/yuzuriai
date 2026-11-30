@@ -1,0 +1,13 @@
+{
+  "name": "yuzuriai-ex",
+  "private": true,
+  "description": "ゆずりあいEX（ブラウザゲーム。ビルド不要、index.html を開けば動く）",
+  "scripts": {
+    "check": "python3 tools/check_assets.py",
+    "smoke": "node tools/smoke_test.js",
+    "test": "python3 tools/check_assets.py && node tools/smoke_test.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.40.0"
+  }
+}
