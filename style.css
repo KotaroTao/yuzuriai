@@ -30,7 +30,7 @@ canvas {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 0.5em;
   padding: 1.2em;
   box-sizing: border-box;
@@ -41,6 +41,9 @@ canvas {
 }
 
 #overlay.hidden { display: none; }
+/* 中身が短いときは上下中央、長いときは上からスクロール */
+#overlay > :first-child { margin-top: auto; }
+#overlay > :last-child { margin-bottom: auto; }
 
 #overlay h1 {
   margin: 0;
@@ -48,6 +51,13 @@ canvas {
   letter-spacing: 0.08em;
   color: #ffd34d;
   text-shadow: 0 0.08em 0 #b5541c;
+}
+
+#overlay h1 .ex {
+  margin-left: 0.08em;
+  font-size: 0.8em;
+  color: #ff6b5b;
+  text-shadow: 0 0.08em 0 #8a2a1c;
 }
 
 #overlay h2 { margin: 0 0 0.2em; font-size: 1.6em; color: #ffd34d; }
@@ -145,3 +155,86 @@ table.rank tr.me { background: rgba(255, 211, 77, 0.22); }
 .zukan .unknown { opacity: 0.45; }
 
 .empty { opacity: 0.6; font-size: 0.85em; margin: 1em 0; }
+
+/* ---------- タイトル：2つ並びのボタン ---------- */
+.row2 { display: flex; gap: 0.4em; width: 78%; margin: 0.25em auto; }
+.row2 .btn { width: auto; flex: 1; margin: 0; font-size: 0.95em; }
+
+/* ---------- ステージ選択 ---------- */
+.stages { width: 94%; }
+.region {
+  margin: 0.8em 0 0.3em;
+  font-size: 0.85em;
+  text-align: left;
+  color: #ffd34d;
+  border-bottom: 1px solid rgba(255, 211, 77, 0.35);
+  padding-bottom: 0.2em;
+}
+.sgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.3em; }
+.sbtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1em;
+  padding: 0.4em 0.2em;
+  font: inherit;
+  color: #1d2430;
+  background: #e9edf3;
+  border: none;
+  border-radius: 0.5em;
+  cursor: pointer;
+}
+.sbtn:active { transform: translateY(0.1em); }
+.sbtn.gold { background: #ffe58a; }
+.sbtn.locked { background: #3a4352; color: #8a94a6; cursor: default; }
+.snum { font-size: 0.6em; opacity: 0.7; }
+.sname { font-size: 0.85em; font-weight: bold; white-space: nowrap; }
+.sstar { font-size: 0.7em; color: #d08a10; letter-spacing: 0.05em; }
+.sbtn.locked .sstar { color: inherit; }
+
+/* ---------- 図鑑 ---------- */
+.ztabs { display: flex; flex-wrap: wrap; gap: 0.25em; justify-content: center; }
+.ztabs .btn { width: auto; margin: 0; font-size: 0.7em; padding: 0.35em 0.6em; }
+.ztabs .btn.off { background: #55606f; color: #ccd; box-shadow: none; }
+.zgrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.3em; width: 94%; }
+.zc {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.3em 0 0.2em;
+  font: inherit;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+  border: none;
+  border-radius: 0.5em;
+  cursor: pointer;
+}
+.zc.unknown { opacity: 0.45; }
+.zc.gold { background: rgba(255, 211, 77, 0.35); }
+.zi { font-size: 1.5em; line-height: 1.2; }
+.zno { font-size: 0.55em; color: #ffd34d; }
+.zc.unknown .zno { color: #ccd; }
+
+.zdetail {
+  width: 88%;
+  padding: 0.8em;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 0.8em;
+}
+.zdetail.gold { background: rgba(255, 211, 77, 0.2); box-shadow: 0 0 0 2px #ffd34d inset; }
+.zbig { font-size: 3.4em; line-height: 1.2; }
+.zname { font-size: 1.05em; font-weight: bold; }
+.zorigin { font-size: 0.75em; opacity: 0.8; margin-top: 0.2em; }
+.zstars { color: #ffd34d; font-size: 1.1em; margin: 0.3em 0; }
+.zstars small { display: block; font-size: 0.6em; color: #ccd; }
+.zdesc { font-size: 0.85em; line-height: 1.5; }
+.ztip { font-size: 0.75em; line-height: 1.5; text-align: left; margin: 0.5em 0; padding: 0.5em; background: rgba(0, 0, 0, 0.25); border-radius: 0.4em; }
+.ztip b { color: #ffd34d; margin-right: 0.3em; }
+table.zstat { width: 100%; font-size: 0.75em; border-collapse: collapse; }
+table.zstat td { padding: 0.2em; }
+table.zstat td:nth-child(odd) { opacity: 0.7; text-align: right; }
+table.zstat td:nth-child(even) { text-align: left; font-weight: bold; }
+
+/* ---------- クリア ---------- */
+.cstars { font-size: 2.2em; color: #ffd34d; letter-spacing: 0.1em; }
+.damage .icons { font-size: 1.3em; letter-spacing: 0.1em; }
